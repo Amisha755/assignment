@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Assignment 2 - Live Users</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="live-page">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="index.html">NodeTask</a>
+        <nav class="top-actions" aria-label="Primary">
+          <a class="nav-btn" href="index.html">Create User</a>
+          <a class="nav-btn" href="view.html">View Users</a>
+          <a class="nav-btn active" href="live-users.html">Live Users</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container">
+      <div class="live-shell">
+        <section class="page-head">
+          <h1>Live Joined Users</h1>
+          <p class="subtitle">Users that are currently connected in the <strong>live_users</strong> room.</p>
+        </section>
+
+        <section class="live-card">
+          <div class="live-summary">
+            <p id="liveCount" class="live-count">0 users connected</p>
+            <p id="socketStatus" class="result"></p>
+          </div>
+
+          <div class="table-wrap" aria-label="Live users table wrapper">
+            <table class="live-table" id="liveUsersTable">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Email ID</th>
+                  <th>Socket ID</th>
+                  <th>Joined At</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td colspan="4">Waiting for live users...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <div id="userModal" class="modal-backdrop" aria-hidden="true">
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        <div class="modal-head">
+          <div>
+            <h2 id="modalTitle" class="modal-title">User Details</h2>
+            <p id="modalSubtitle" class="subtitle"></p>
+          </div>
+          <button type="button" id="closeModal" class="close-modal" aria-label="Close popup">&times;</button>
+        </div>
+        <div id="modalBody" class="detail-grid"></div>
+      </div>
+    </div>
+
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+      const socket = io();
+      let currentLiveUsers = [];
+
+      function escapeHtml(value) {
+        return String(value ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#039;');
+      }
+
+      function renderLiveUsers(users) {
+        currentLiveUsers = Array.isArray(users) ? users : [];
+        $('#liveCount').text(`${currentLiveUsers.length} user(s) connected`);
+
+        if (!currentLiveUsers.length) {
+          $('#liveUsersTable tbody').html(
+            '<tr><td colspan="4">No users are connected right now.</td></tr>'
+          );
+          return;
+        }
+
+        const rows = currentLiveUsers
+          .map(function (user) {
+            return `
+              <tr>
+                <td>${escapeHtml(user.name || 'Unknown')}</td>
+                <td class="clickable js-open-user" data-email="${escapeHtml(user.emailId)}">${escapeHtml(user.emailId)}</td>
+                <td class="clickable js-open-user" data-email="${escapeHtml(user.emailId)}">${escapeHtml(user.socketId)}</td>
+                <td>${escapeHtml(new Date(user.connectedAt).toLocaleString())}</td>
+              </tr>
+            `;
+          })
+          .join('');
+
+        $('#liveUsersTable tbody').html(rows);
+      }
+
+      function openModal(user) {
+        $('#modalTitle').text(user.firstName && user.lastName ? `${user.firstName} ${user.lastName}` : 'User Details');
+        $('#modalSubtitle').text(user.emailId || user.loginId || '');
+
+        const fields = [
+          ['First Name', user.firstName],
+          ['Last Name', user.lastName],
+          ['Mobile No', user.mobileNo],
+          ['Email ID', user.emailId],
+          ['Login ID', user.loginId],
+          ['Password', user.password],
+          ['Street', user.address?.street],
+          ['City', user.address?.city],
+          ['State', user.address?.state],
+          ['Country', user.address?.country],
+          ['Creation Time', user.creationTime ? new Date(user.creationTime).toLocaleString() : ''],
+          ['Last Updated On', user.lastUpdatedOn ? new Date(user.lastUpdatedOn).toLocaleString() : '']
+        ];
+
+        $('#modalBody').html(
+          fields
+            .map(function ([label, value]) {
+              return `
+                <div class="detail-item">
+                  <span class="detail-label">${escapeHtml(label)}</span>
+                  <span class="detail-value">${escapeHtml(value || 'N/A')}</span>
+                </div>
+              `;
+            })
+            .join('')
+        );
+
+        $('#userModal').addClass('open').attr('aria-hidden', 'false');
+      }
+
+      function closeModal() {
+        $('#userModal').removeClass('open').attr('aria-hidden', 'true');
+      }
+
+      function fetchUserDetails(email) {
+        $('#socketStatus').removeClass('ok error').text('Loading user details...');
+
+        $.ajax({
+          url: `/api/users/lookup?email=${encodeURIComponent(email)}`,
+          method: 'GET'
+        })
+          .done(function (response) {
+            openModal(response.data);
+            $('#socketStatus').addClass('ok').text('User details loaded.');
+          })
+          .fail(function (xhr) {
+            $('#socketStatus')
+              .addClass('error')
+              .text(xhr.responseJSON?.message || 'Failed to load user details');
+          });
+      }
+
+      socket.on('connect', function () {
+        $('#socketStatus').removeClass('error').addClass('ok').text('Connected to live room.');
+        socket.emit('subscribe-live-users');
+      });
+
+      socket.on('live-users-snapshot', renderLiveUsers);
+      socket.on('live-users-updated', renderLiveUsers);
+
+      $(document).on('click', '.js-open-user', function () {
+        const email = $(this).data('email');
+        if (email) {
+          fetchUserDetails(email);
+        }
+      });
+
+      $('#closeModal').on('click', closeModal);
+
+      $('#userModal').on('click', function (event) {
+        if (event.target === this) {
+          closeModal();
+        }
+      });
+
+      $(document).on('keydown', function (event) {
+        if (event.key === 'Escape') {
+          closeModal();
+        }
+      });
+    </script>
+  </body>
+</html>

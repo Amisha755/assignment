@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Assignment - View Users</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="view-page">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="index.html">NodeTask</a>
+        <nav class="top-actions" aria-label="Primary">
+          <a class="nav-btn" href="index.html">Create User</a>
+          <a class="nav-btn active" href="view.html">View Users</a>
+          <a class="nav-btn" href="live-users.html">Live Users</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container">
+      <div class="saved-shell">
+        <section class="page-head">
+          <h1>Saved Users</h1>
+          <p class="subtitle">Fetch and display data returned by the read webservice.</p>
+        </section>
+
+        <section class="saved-card">
+          <div class="saved-toolbar">
+            <p class="toolbar-note">All records from MongoDB</p>
+            <div class="toolbar-right">
+              <p id="status" class="result"></p>
+              <button id="reload" type="button" class="primary-btn">Load Users</button>
+            </div>
+          </div>
+
+          <div class="table-wrap" aria-label="Saved users table wrapper">
+            <table id="userTable">
+              <thead>
+                <tr>
+                  <th>First Name</th>
+                  <th>Last Name</th>
+                  <th>Mobile No</th>
+                  <th>Email ID</th>
+                  <th>Login ID</th>
+                  <th>Street</th>
+                  <th>City</th>
+                  <th>State</th>
+                  <th>Country</th>
+                  <th>Creation Time</th>
+                  <th>Last Updated On</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script>
+      function escapeHtml(value) {
+        return String(value ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#039;');
+      }
+
+      function renderRows(users) {
+        const rows = users
+          .map(function (user) {
+            return `
+              <tr>
+                <td>${escapeHtml(user.firstName)}</td>
+                <td>${escapeHtml(user.lastName)}</td>
+                <td>${escapeHtml(user.mobileNo)}</td>
+                <td>${escapeHtml(user.emailId)}</td>
+                <td>${escapeHtml(user.loginId)}</td>
+                <td>${escapeHtml(user.address?.street)}</td>
+                <td>${escapeHtml(user.address?.city)}</td>
+                <td>${escapeHtml(user.address?.state)}</td>
+                <td>${escapeHtml(user.address?.country)}</td>
+                <td>${escapeHtml(new Date(user.creationTime).toLocaleString())}</td>
+                <td>${escapeHtml(new Date(user.lastUpdatedOn).toLocaleString())}</td>
+              </tr>
+            `;
+          })
+          .join('');
+
+        $('#userTable tbody').html(rows);
+      }
+
+      function loadUsers() {
+        const $status = $('#status');
+        $status.removeClass('ok error').text('Loading data...');
+
+        $.ajax({
+          url: '/api/users',
+          method: 'GET'
+        })
+          .done(function (response) {
+            renderRows(response.data || []);
+            $status.addClass('ok').text(`Loaded ${response.count || 0} user(s).`);
+          })
+          .fail(function (xhr) {
+            $status
+              .addClass('error')
+              .text(xhr.responseJSON?.message || 'Failed to fetch users');
+          });
+      }
+
+      $('#reload').on('click', loadUsers);
+      loadUsers();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Assignment - Save User</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="create-page">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="index.html">NodeTask</a>
+        <nav class="top-actions" aria-label="Primary">
+          <a class="nav-btn active" href="index.html">Create User</a>
+          <a class="nav-btn" href="view.html">View Users</a>
+          <a class="nav-btn" href="live-users.html">Live Users</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container">
+      <div class="form-shell">
+        <section class="page-head">
+          <h1>Create New User</h1>
+          <p class="subtitle">Enter the required details to register a new user.</p>
+        </section>
+
+        <form id="userForm" class="card user-form">
+          <section class="form-section">
+            <div class="section-head">
+              <span class="icon-badge" aria-hidden="true">&#128100;</span>
+              <h2>Personal Details</h2>
+            </div>
+
+            <div class="grid">
+              <label>
+                First Name
+                <input type="text" name="firstName" placeholder="Enter first name" required />
+              </label>
+
+              <label>
+                Last Name
+                <input type="text" name="lastName" placeholder="Enter last name" required />
+              </label>
+
+              <label>
+                Mobile No (10 digits)
+                <input
+                  type="text"
+                  name="mobileNo"
+                  maxlength="10"
+                  placeholder="10 digit mobile number"
+                  required
+                />
+              </label>
+
+              <label>
+                Email ID
+                <input type="email" name="emailId" placeholder="example@mail.com" required />
+              </label>
+            </div>
+          </section>
+
+          <section class="form-section">
+            <div class="section-head">
+              <span class="icon-badge" aria-hidden="true">&#128205;</span>
+              <h2>Address Details</h2>
+            </div>
+
+            <div class="grid">
+              <label>
+                Street
+                <input type="text" name="street" placeholder="Enter street" required />
+              </label>
+
+              <label>
+                City
+                <input type="text" name="city" placeholder="Enter city" required />
+              </label>
+
+              <label>
+                State
+                <input type="text" name="state" placeholder="Enter state" required />
+              </label>
+
+              <label>
+                Country
+                <input type="text" name="country" placeholder="Enter country" required />
+              </label>
+            </div>
+          </section>
+
+          <section class="form-section">
+            <div class="section-head">
+              <span class="icon-badge" aria-hidden="true">&#128274;</span>
+              <h2>Account Details</h2>
+            </div>
+
+            <div class="grid">
+              <label>
+                Login ID (8 alpha-numeric)
+                <input
+                  type="text"
+                  name="loginId"
+                  maxlength="8"
+                  placeholder="e.g. user1234"
+                  required
+                />
+              </label>
+
+              <label>
+                Password (6 chars with upper, lower, special)
+                <span class="password-wrap">
+                  <input
+                    id="passwordInput"
+                    type="password"
+                    name="password"
+                    maxlength="6"
+                    placeholder="e.g. Ab@123"
+                    required
+                  />
+                  <button
+                    type="button"
+                    id="togglePassword"
+                    class="toggle-password"
+                    aria-label="Show password"
+                    title="Show password"
+                  >
+                    &#128065;
+                  </button>
+                </span>
+              </label>
+            </div>
+          </section>
+
+          <div class="form-actions">
+            <button type="submit" class="submit-btn">Save User</button>
+          </div>
+        </form>
+      </div>
+
+      <p id="result" class="result"></p>
+    </main>
+
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+      const socket = io();
+
+      function buildPayload(formData) {
+        return {
+          firstName: formData.get('firstName').trim(),
+          lastName: formData.get('lastName').trim(),
+          mobileNo: formData.get('mobileNo').trim(),
+          emailId: formData.get('emailId').trim(),
+          loginId: formData.get('loginId').trim(),
+          password: formData.get('password').trim(),
+          address: {
+            street: formData.get('street').trim(),
+            city: formData.get('city').trim(),
+            state: formData.get('state').trim(),
+            country: formData.get('country').trim()
+          }
+        };
+      }
+
+      $('#userForm').on('submit', function (event) {
+        event.preventDefault();
+
+        const payload = buildPayload(new FormData(this));
+        const $result = $('#result');
+        $result.removeClass('ok error').text('Saving...');
+
+        $.ajax({
+          url: '/api/users',
+          method: 'POST',
+          contentType: 'application/json',
+          data: JSON.stringify(payload)
+        })
+          .done(function (response) {
+            $result.addClass('ok').text(response.message);
+            $('#userForm')[0].reset();
+
+            if (response.data) {
+              socket.emit('register-live-user', {
+                userId: response.data._id,
+                name: `${response.data.firstName} ${response.data.lastName}`.trim(),
+                emailId: response.data.emailId,
+                loginId: response.data.loginId,
+                firstName: response.data.firstName,
+                lastName: response.data.lastName
+              });
+            }
+          })
+          .fail(function (xhr) {
+            const message =
+              xhr.responseJSON?.errors?.join(', ') ||
+              xhr.responseJSON?.message ||
+              'Failed to save user';
+            $result.addClass('error').text(message);
+          });
+      });
+
+      $('#togglePassword').on('click', function () {
+        const input = $('#passwordInput');
+        const isHidden = input.attr('type') === 'password';
+        input.attr('type', isHidden ? 'text' : 'password');
+        $(this)
+          .attr('aria-label', isHidden ? 'Hide password' : 'Show password')
+          .attr('title', isHidden ? 'Hide password' : 'Show password');
+      });
+    </script>
+  </body>
+</html>
